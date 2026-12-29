@@ -38,6 +38,8 @@ const canSeeCat = c => !!c && (S.me?.role === 'admin' || (c.vis || 'both') !== '
 const normName = s => String(s || '').trim().replace(/\s+/g, ' ').toLowerCase();
 const nameTaken = (name, exceptId) => S.cats.some(c => c.id !== exceptId && normName(c.name) === normName(name));
 const grpOf = c => (c && GROUP_LABEL[c.grp]) ? c.grp : ({ income: 'income', expense: 'expense', account: 'asset' }[c?.kind] || 'carried');
+// بند إيراد/مصروف فعلي: يستبعد البنود المصنفة أصولاً أو خصوماً أو مرحّلة (بنود ميزانية) من ملخص الإيرادات والمصروفات وتقرير حسب البند
+const isPL = c => ['income', 'expense'].includes(grpOf(c));
 const MONTHS = ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];
 const CLOSING_TAG = 'فرق جرد';
 
@@ -692,7 +694,7 @@ function reportData(key, from, to) {
       rows: body, foot: ['', '', '', 'رصيد آخر المدة', '', tin, tout, round2(open + tin - tout)] };
   }
   if (key === 'summary') {
-    const byCat = kind => S.cats.filter(c => c.kind === kind).map(c => [c.name, round2((kind === 'income' ? 1 : -1) * rows.reduce((s, t) => s + catEff(t, c.id), 0))]).filter(r => r[1]);
+    const byCat = kind => S.cats.filter(c => c.kind === kind && isPL(c)).map(c => [c.name, round2((kind === 'income' ? 1 : -1) * rows.reduce((s, t) => s + catEff(t, c.id), 0))]).filter(r => r[1]);
     const inc = byCat('income'), exp = byCat('expense');
     const pi = round2(inc.reduce((s, r) => s + r[1], 0)), pe = round2(exp.reduce((s, r) => s + r[1], 0));
     const ti = sumType(rows, 'sale'), te = sumType(rows, 'expense'), tw = sumType(rows, 'withdrawal'), tr = sumType(rows, 'receipt');
@@ -715,7 +717,7 @@ function reportData(key, from, to) {
     const months = []; for (let m = monthStart(from); m <= to; m = addMonths(m, 1)) months.push(m);
     const cell = (c, m) => round2((c.kind === 'expense' ? -1 : 1) * rows.filter(t => t.tx_date.slice(0, 7) === m.slice(0, 7)).reduce((s, t) => s + catEff(t, c.id), 0));
     const build = kind => {
-      const cats = S.cats.filter(c => c.kind === kind);
+      const cats = S.cats.filter(c => c.kind === kind && isPL(c));
       const lines = cats.map(c => { const v = months.map(m => cell(c, m)); return { name: c.name, v, tot: round2(v.reduce((a, b) => a + b, 0)) }; }).filter(l => l.tot);
       const grand = round2(lines.reduce((s, l) => s + l.tot, 0));
       return { lines, grand, colTot: months.map((_, i) => round2(lines.reduce((s, l) => s + l.v[i], 0))) };
